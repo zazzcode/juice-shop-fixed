@@ -12,8 +12,8 @@ import { checkIfRunningOnSupportedNodeVersion, checkIfPortIsAvailable, checkIfEn
 
 void describe('preconditionValidation', () => {
   void describe('checkIfRunningOnSupportedNodeVersion', () => {
-    void it('should define the supported semver range as 22 - 26', () => {
-      assert.equal(supportedEngines.node, '22 - 26')
+    void it('should define the supported semver range as 22.12 - 26', () => {
+      assert.equal(supportedEngines.node, '22.12 - 26')
       assert.notEqual(semver.validRange(supportedEngines.node), null)
     })
 
