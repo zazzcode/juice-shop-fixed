@@ -13,6 +13,7 @@ import helmet from 'helmet'
 import http from 'node:http'
 import path from 'node:path'
 import express from 'express'
+import Handlebars from 'handlebars'
 import colors from './lib/colors'
 import serveIndex from 'serve-index'
 // @ts-expect-error FIXME due to non-existing type definitions for finale-rest
@@ -168,7 +169,22 @@ void collectDurationPromise('validatePreconditions', validatePreconditions)()
 void collectDurationPromise('cleanupFtpFolder', cleanupFtpFolder)()
 void collectDurationPromise('validateConfig', validateConfig)({})
 
+function renderHandlebarsView (filePath: string, options: object, callback: (error: Error | null, rendered?: string) => void) {
+  fs.readFile(filePath, 'utf8', (error, source) => {
+    if (error) {
+      callback(error)
+      return
+    }
+    try {
+      callback(null, Handlebars.compile(source)(options))
+    } catch (compileError) {
+      callback(compileError as Error)
+    }
+  })
+}
+
 function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
+  app.engine('hbs', renderHandlebarsView)
   /* Locals */
   app.locals.captchaId = 0
   app.locals.captchaReqId = 1
