@@ -92,7 +92,9 @@
     "ng2-file-upload": {
       "@angular/core": "$@angular/core",
       "@angular/common": "$@angular/common"
-    }
+    },
+    "vite@8.3.0": "8.4.2",
+    "ws@<8.23.0": "8.23.1"
   },
   "allowScripts": {
     "@fortawesome/fontawesome-common-types": false,
