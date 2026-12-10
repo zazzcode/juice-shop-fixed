@@ -70,3 +70,6 @@ config/*.yml
 # Misc
 .playwright-mcp/
 cypress/screenshots/
+
+# Zazzles audit output and local exports
+.zazzles/ephemeral/

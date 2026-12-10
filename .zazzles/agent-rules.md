@@ -1,0 +1,23 @@
+# Repository rule recommendations
+
+Review the items below. To apply an item, edit the named file at the repository root.
+Keep the other sections of that file. The Zazzles section to copy appears at the end.
+
+- `AGENTS.md` — **recommended**. Add the section below.
+- `CLAUDE.md` — **recommended**. Create the file with this import on its own line: `@AGENTS.md`.
+
+Use the following section for each item that calls for it.
+
+```markdown
+## Dependency remediation (Zazzles)
+
+Zazzles skills are in `.ai/skills`, `.agents/skills`, `.claude/skills`, `.cursor/skills`.
+Load `zazzles-dependency-remediation` for vulnerable dependencies. It names the companion skills when needed.
+Start with `.zazzles/SETUP.md`. Settings are in `.zazzles/config.json`, and local run files in `.zazzles/runs/` stay out of Git.
+Apply the skill's run authority before changing dependencies, retiring a teaching scenario or
+publishing. A remediation request on this delivery target runs unattended by default: the agent
+plans, fixes and reviews, records each decision in the plan and stops early only for the listed
+exceptions. A separate reference lab keeps its teaching scenarios. Opening draft pull requests
+needs the grant in the start request (or the committer's answer later); the agent never merges or
+marks a pull request ready.
+```
