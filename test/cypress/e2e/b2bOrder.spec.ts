@@ -1,6 +1,7 @@
 describe('/b2b/v2/order', () => {
   describe('challenge "rceChallenge"', () => {
-    it('an infinite loop deserialization payload should not bring down the server', () => {
+    // retired with the removal of notevil: "orderLinesData" is no longer evaluated
+    xit('an infinite loop deserialization payload should not bring down the server', () => {
       cy.task('isDocker').then((isDocker) => {
         if (!isDocker) {
           cy.login({ email: 'admin', password: 'admin123' })
@@ -31,7 +32,8 @@ describe('/b2b/v2/order', () => {
   })
 
   describe('challenge "rceOccupyChallenge"', () => {
-    it('should be possible to cause request timeout using a recursive regular expression payload', () => {
+    // retired with the removal of notevil: "orderLinesData" is no longer evaluated
+    xit('should be possible to cause request timeout using a recursive regular expression payload', () => {
       cy.task('isDocker').then((isDocker) => {
         if (!isDocker) {
           cy.login({ email: 'admin', password: 'admin123' })
