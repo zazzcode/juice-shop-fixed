@@ -6,6 +6,12 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
+export function validateSessionKey (key: Pick<KeyObject, 'asymmetricKeyType' | 'asymmetricKeyDetails'>) {
+  if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) {
+    throw new Error('Session signing key must be an RSA private key of at least 2048 bits')
+  }
+}
+
 export function loadSessionKeys (filePath = process.env.JUICE_SHOP_SESSION_KEY_FILE, environment = process.env.NODE_ENV) {
   let privateKey: KeyObject
   if (filePath === undefined) {
@@ -19,9 +25,7 @@ export function loadSessionKeys (filePath = process.env.JUICE_SHOP_SESSION_KEY_F
     } catch {
       throw new Error('Cannot load the configured session signing key')
     }
-    if (privateKey.asymmetricKeyType !== 'rsa' || (privateKey.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) {
-      throw new Error('Session signing key must be an RSA private key of at least 2048 bits')
-    }
+    validateSessionKey(privateKey)
   }
   return { privateKey, publicKey: createPublicKey(privateKey) }
 }
