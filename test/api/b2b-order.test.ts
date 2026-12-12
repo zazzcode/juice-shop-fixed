@@ -7,15 +7,16 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
-import * as security from '../../lib/insecurity'
 import { createTestApp } from './helpers/setup'
+import { loginAsNewUser } from './helpers/auth'
 
 let app: Express
-const authHeader = { Authorization: 'Bearer ' + security.authorize(), 'content-type': 'application/json' }
+let authHeader: Record<string, string>
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  authHeader = (await loginAsNewUser(app)).authHeader
 }, { timeout: 60000 })
 
 void describe('/b2b/v2/orders', () => {
