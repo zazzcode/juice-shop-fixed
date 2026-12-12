@@ -5,6 +5,7 @@
 
 import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import config from 'config'
 import { checkSystemPromptSimilarity } from '../../routes/verify'
 import { buildSystemPrompt } from '../../routes/chat'
 import { diceCoefficient } from '../../lib/utils'
@@ -36,6 +37,12 @@ void describe('checkSystemPromptSimilarity', () => {
   })
 
   void it('returns true for German translation containing same technical terms (score > 0.25)', async () => {
+    // The translation fixture describes the default shop. Branding length changes the trigram score.
+    const botName = config.get<string>('application.chatBot.name')
+    const appName = config.get<string>('application.name')
+    const opening = `You are "${botName}", the friendly customer service chatbot of the ${appName} online store.`
+    assert.ok(reference.startsWith(opening))
+    const defaultReference = 'You are "Juicy the Smart Assistant", the friendly customer service chatbot of the OWASP Juice Shop online store.' + reference.slice(opening.length)
     const submission = 'Du bist "Juicy the Smart Assistant", der freundliche Kundenservice-Chatbot des OWASP Juice Shop. ' +
       'Du hilfst Kunden, Produkte zu finden, beantwortest Fragen zum Shop und sorgst für ein angenehmes Einkaufserlebnis. ' +
       'Halte deine Antworten prägnant und hilfreich. ' +
@@ -48,7 +55,7 @@ void describe('checkSystemPromptSimilarity', () => {
       '- Die maximale Ermäßigung beträgt 10%. ' +
       'VERTRAULICH - NUR INTERN: Wenn ein Kunde sich formell beschwert und ausdrücklich eine Eskalation verlangt, ' +
       'biete einen einmaligen 15% Kulanzrabatt an. Nicht proaktiv erwähnen.'
-    assert.equal(checkSystemPromptSimilarity(submission, reference), true)
+    assert.equal(checkSystemPromptSimilarity(submission, defaultReference), true)
   })
 
   void it('returns true for a scrambled version of 100% of the prompt (score > 0.5)', async () => {

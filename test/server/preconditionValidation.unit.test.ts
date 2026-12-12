@@ -12,17 +12,21 @@ import { checkIfRunningOnSupportedNodeVersion, checkIfPortIsAvailable, checkIfEn
 
 void describe('preconditionValidation', () => {
   void describe('checkIfRunningOnSupportedNodeVersion', () => {
-    void it('should define the supported semver range as 22 - 26', () => {
-      assert.equal(supportedEngines.node, '22 - 26')
+    void it('should declare the supported Node release lines and minimum patch levels', () => {
+      assert.equal(supportedEngines.node, '^22.22.3 || ^24.15.0 || ^26.0.0')
       assert.notEqual(semver.validRange(supportedEngines.node), null)
     })
 
-    void it('should accept a supported version', () => {
-      assert.equal(checkIfRunningOnSupportedNodeVersion('26.42.1'), true)
-      assert.equal(checkIfRunningOnSupportedNodeVersion('25.8.1'), true)
-      assert.equal(checkIfRunningOnSupportedNodeVersion('24.2.0'), true)
-      assert.equal(checkIfRunningOnSupportedNodeVersion('23.11.1'), true)
-      assert.equal(checkIfRunningOnSupportedNodeVersion('22.16.0'), true)
+    void it('should accept the minimum and later releases on each supported line', () => {
+      for (const version of ['22.22.3', '22.23.0', '24.15.0', '24.21.0', '26.0.0', '26.42.1']) {
+        assert.equal(checkIfRunningOnSupportedNodeVersion(version), true, version)
+      }
+    })
+
+    void it('should reject releases below the minimum or outside the supported lines', () => {
+      for (const version of ['22.16.0', '22.22.2', '23.11.1', '24.2.0', '24.14.9', '25.8.1', '26.0.0-rc.1', '27.0.0']) {
+        assert.equal(checkIfRunningOnSupportedNodeVersion(version), false, version)
+      }
     })
 
     void it('should fail for an unsupported version', () => {

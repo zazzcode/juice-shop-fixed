@@ -143,14 +143,15 @@ offered accordingly.
 | node.js | Supported              | Tested             | [Packaged Distributions](#packaged-distributions) | [Docker images](#docker-container) from `master` | [Docker images](#docker-container) from `develop` |
 |:--------|:-----------------------|:-------------------|:--------------------------------------------------|:-------------------------------------------------|:--------------------------------------------------|
 | 26.x    | :heavy_check_mark:     | :heavy_check_mark: |                                                   |                                                  |                                                   |
-| 25.x    | ( :heavy_check_mark: ) | :x:                |                                                   |                                                  |                                                   |
+| 25.x    | :x:                    | :x:                |                                                   |                                                  |                                                   |
 | 24.x    | :heavy_check_mark:     | :heavy_check_mark: | Windows (`x64`), MacOS (`x64`), Linux (`x64`)     | `latest` (`linux/amd64`, `linux/arm64`)          | `snapshot` (`linux/amd64`, `linux/arm64`)         |
 | 23.x    | :x:                    | :x:                |                                                   |                                                  |                                                   |
 | 22.x    | :heavy_check_mark:     | :heavy_check_mark: |                                                   |                                                  |                                                   |
 | <22.x   | :x:                    | :x:                |                                                   |                                                  |                                                   |
 
-Juice Shop is automatically tested _only on the latest `.x` minor version_ of each node.js version mentioned above!
-There is no guarantee that older minor node.js releases will always work with Juice Shop!
+This fork requires Node.js 22.22.3 or later on 22.x, 24.15.0 or later on 24.x, or 26.x.
+These minimums reflect the locked server and frontend build dependencies.
+The fork's main test jobs run on Node.js 24. The table describes upstream distributions.
 Please make sure you stay up to date with your chosen version.
 
 ### Troubleshooting
