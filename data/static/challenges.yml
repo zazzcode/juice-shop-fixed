@@ -163,19 +163,11 @@
   category: 'Insecure Deserialization'
   tags:
     - Danger Zone
-  description: 'Perform a Remote Code Execution that would keep a less hardened application busy <em>forever</em>.'
+  description: 'Retired on this fork. The legacy B2B handler now treats order input as data.'
+  retired: true
   difficulty: 5
   mitigationUrl: 'https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html'
-  hints:
-    - 'The feature you need to exploit for this challenge is not directly advertised anywhere.'
-    - 'As the Juice Shop is written in pure Javascript, there is one data format that is most probably used for serialization.'
-    - 'You should try to make the server busy for all eternity.'
-    - 'The challenge will be solved if you manage to trigger the protection of the application against a very specific DoS attack vector.'
-    - 'Similar to the "Let the server sleep for some time" challenge (which accepted nothing but NoSQL Injection as a solution) this challenge will only accept proper RCE as a solution. It cannot be solved by simply hammering the server with requests. That would probably just kill your server instance.'
   key: rceChallenge
-  disabledEnv:
-    - Docker
-    - Heroku
 -
   name: 'CAPTCHA Bypass'
   category: 'Broken Anti Automation'
@@ -1084,19 +1076,11 @@
   category: 'XSS'
   tags:
     - Danger Zone
-  description: 'Perform a <i>persisted</i> XSS attack with <code>&lt;iframe src="javascript:alert(`xss`)"&gt;</code> bypassing a <i>server-side</i> security mechanism.'
+  description: 'Retired on this fork. Customer feedback is cleaned before storage.'
+  retired: true
   difficulty: 4
-  hints:
-    - 'The "Comment" field in the "Customer Feedback" screen is where you want to put your focus on.'
-    - 'The Comment field in the Contact Us screen is where you want to put your focus on.'
-    - 'The attack payload <iframe src="javascript:alert(`xss)">` will not be rejected by any validator but stripped from the comment before persisting it.'
-    - 'Look for possible dependencies related to input processing in the package.json.bak you harvested earlier.'
-    - 'If an XSS alert shows up but the challenge does not appear as solved on the Score Board, you might not have managed to put the exact attack string <iframe src="javascript:alert(`xss)">` into the database?'
   mitigationUrl: 'https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html'
   key: persistedXssFeedbackChallenge
-  disabledEnv:
-    - Docker
-    - Heroku
 -
   name: 'Steganography'
   category: 'Security through Obscurity'
@@ -1116,16 +1100,11 @@
   category: 'Insecure Deserialization'
   tags:
     - Danger Zone
-  description: 'Perform a Remote Code Execution that occupies the server for a while without using infinite loops.'
+  description: 'Retired on this fork. The legacy B2B handler no longer evaluates order input.'
+  retired: true
   difficulty: 6
-  hints:
-    - 'Your attack payload must not trigger the protection against too many iterations and infinite loops.'
-    - 'This challenge uses the same leverage point as the "Perform a Remote Code Execution that would keep a less hardened application busy forever" challenge.'
   mitigationUrl: 'https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html'
   key: rceOccupyChallenge
-  disabledEnv:
-    - Docker
-    - Heroku
 -
   name: 'Supply Chain Attack'
   category: 'Vulnerable Components'
@@ -1486,17 +1465,9 @@
     - OSINT
     - Danger Zone
   difficulty: 5
-  hints:
-    - 'You should read up on vulnerabilities in popular NodeJs template engines.'
-    - 'You should read up on Local File Read (LFR) vulnerabilities in popular NodeJS template engines.'
-    - 'Look for an easily forgettable endpoint in Juice Shop to test out the LFR attack.'
-    - '500 Internal Server Error is always an interesting status code.'
-    - 'Fuzzing can also help with this challenge.'
-  description: 'Gain read access to an arbitrary local file on the web server.'
+  description: 'Retired on this fork. Data erasure uses a fixed result template.'
+  retired: true
   key: lfrChallenge
-  disabledEnv:
-    - Docker
-    - Heroku
 -
   name: 'Mass Dispel'
   category: 'Miscellaneous'

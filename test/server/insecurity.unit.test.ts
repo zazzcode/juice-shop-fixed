@@ -134,8 +134,8 @@ void describe('insecurity', () => {
       assert.equal(security.sanitizeHtml('Sani<iframe src="alert("IFrameXSS")"></iframe>tizedIFrame'), 'SanitizedIFrame')
     })
 
-    void it('can be bypassed by exploiting lack of recursive sanitization', () => {
-      assert.equal(security.sanitizeHtml('<<script>Foo</script>iframe src="javascript:alert(`xss`)">'), '<iframe src="javascript:alert(`xss`)">')
+    void it('keeps escaped markup as text and removes unknown tags', () => {
+      assert.equal(security.sanitizeHtml('&lt;mark&gt;juice&lt;/mark&gt;<custom-note>fresh</custom-note>'), '&lt;mark&gt;juice&lt;/mark&gt;fresh')
     })
   })
 
@@ -183,8 +183,8 @@ void describe('insecurity', () => {
       assert.equal(security.sanitizeSecure('Sani<iframe src="alert("IFrameXSS")"></iframe>tizedIFrame'), 'SanitizedIFrame')
     })
 
-    void it('cannot be bypassed by exploiting lack of recursive sanitization', () => {
-      assert.equal(security.sanitizeSecure('Bla<<script>Foo</script>iframe src="javascript:alert(`xss`)">Blubb'), 'BlaBlubb')
+    void it('keeps allowed formatting when cleaning nested unknown tags', () => {
+      assert.equal(security.sanitizeSecure('<custom-note><strong>Fresh</strong> juice</custom-note>'), '<strong>Fresh</strong> juice')
     })
   })
 

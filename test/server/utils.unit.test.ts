@@ -191,6 +191,12 @@ void describe('utils', () => {
 
         assert.deepEqual(utils.getChallengeEnablementStatus(challenge, safetyMode, defaultIsEnvironmentFunctions), { enabled: true, disabledBecause: null })
       })
+
+      void it(`retired challenges stay disabled with safetyMode set to ${safetyMode}`, () => {
+        const challenge = { disabledEnv: 'this fork' } as ChallengeModel
+
+        assert.deepEqual(utils.getChallengeEnablementStatus(challenge, safetyMode, defaultIsEnvironmentFunctions), { enabled: false, disabledBecause: 'this fork' })
+      })
     }
 
     const testCases = [

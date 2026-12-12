@@ -38,35 +38,18 @@ describe('/#/contact', () => {
     })
   })
 
-  describe('challenge "persistedXssFeedbackChallenge"', () => {
-    beforeEach(() => {
-      cy.login({ email: 'admin', password: 'admin123' })
-      cy.visit('/#/contact')
-      solveNextCaptcha()
-    })
-
-    // Cypress alert bug
-    // The challenge also passes but its just that cypress freezes and is unable to perform any action
-    xit('should be possible to trick the sanitization with a masked XSS attack', () => {
-      cy.task('isDocker').then((isDocker) => {
-        if (!isDocker) {
-          cy.get('#rating').type('{rightarrow}{rightarrow}{rightarrow}')
-          cy.get('#comment').type(
-            '<<script>Foo</script>iframe src="javascript:alert(`xss`)">'
-          )
-          cy.get('#submitButton').should('not.be.disabled').click()
-
-          cy.visit('/#/about')
-          cy.on('window:alert', (t) => {
-            expect(t).to.equal('xss')
-          })
-
-          cy.visit('/#/administration')
-          cy.on('window:alert', (t) => {
-            expect(t).to.equal('xss')
-          })
-          cy.expectChallengeSolved({ challenge: 'Server-side XSS Protection' })
-        }
+  it('preserves supported feedback formatting and removes unknown markup', () => {
+    cy.visit('/#/contact')
+    solveNextCaptcha()
+    cy.intercept('POST', '**/api/Feedbacks').as('submitFeedback')
+    cy.get('#rating').type('{rightarrow}{rightarrow}')
+    cy.get('#comment').type('<strong>Fresh</strong><custom-note> juice</custom-note>')
+    cy.get('input[aria-label="Field with the name of the author"]').invoke('val').then((author) => {
+      expect(author).to.be.a('string').and.not.equal('')
+      cy.get('#submitButton').should('not.be.disabled').click()
+      cy.wait('@submitFeedback').then(({ response }) => {
+        expect(response?.statusCode).to.equal(201)
+        expect(response?.body.data.comment).to.equal(`<strong>Fresh</strong> juice (${author})`)
       })
     })
   })

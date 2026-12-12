@@ -76,6 +76,7 @@ export interface StaticChallenge {
   mitigationUrl: string
   key: ChallengeKey
   disabledEnv?: string[]
+  retired?: boolean
   tutorial?: {
     order: number
   }
