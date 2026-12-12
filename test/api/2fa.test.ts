@@ -7,7 +7,6 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import config from 'config'
-import jwt from 'jsonwebtoken'
 import { generateSync } from 'otplib'
 import type { Express } from 'express'
 import * as security from '../../lib/insecurity'
@@ -76,11 +75,8 @@ void describe('/rest/2fa/verify', () => {
     assert.equal(res.status, 401)
   })
 
-  void it('POST should fail if a unsigned tmp token is used', async () => {
-    const tmpTokenWurstbrot = jwt.sign({
-      userId: 10,
-      type: 'password_valid_needs_second_factor_token'
-    }, 'this_surly_isnt_the_right_key')
+  void it('POST should fail if a malformed temporary token is used', async () => {
+    const tmpTokenWurstbrot = 'invalid-second-factor-token'
 
     const totpToken = generateSync({ secret: 'IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH' })
 

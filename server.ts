@@ -399,7 +399,6 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   // vuln-code-snippet start changeProductChallenge
   /** Authorization **/
   /* Checks on JWT in Authorization header */ // vuln-code-snippet hide-line
-  app.use(verify.jwtChallenges()) // vuln-code-snippet hide-line
   app.use(security.updateAuthenticatedUsers()) // vuln-code-snippet hide-line
   /* Baskets: Unauthorized users are not allowed to access baskets */
   app.use('/rest/basket', security.isAuthorized(), security.appendUserId())
@@ -790,6 +789,7 @@ errorhandler.title = `${config.get<string>('application.name')} (Express ${utils
 
 export async function start (readyCallback?: () => void) {
   const datacreatorEnd = startupGauge.startTimer({ task: 'datacreator' })
+  security.resetSessionGeneration() // vuln-code-snippet hide-line
   await sequelize.sync({ force: true })
   await preconditionsReady
   await datacreator()
@@ -841,6 +841,7 @@ export async function createApp (options?: { inMemoryDb?: boolean }) {
   testApp.set('view engine', 'hbs')
   await restoreOverwrittenFilesWithOriginals()
   configureApp(testApp, seq)
+  security.resetSessionGeneration()
   await seq.sync({ force: true })
   await datacreator()
   return { app: testApp, sequelize: seq }

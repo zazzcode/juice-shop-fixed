@@ -4,5 +4,4 @@ services:
     links:
       - app
   app:
-    image: bkimminich/juice-shop:latest
     build: ./
