@@ -3,22 +3,25 @@
  * SPDX-License-Identifier: MIT
  */
 
-import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { type Request, type Response, type NextFunction } from 'express'
 import { type UserModel } from '@juice-shop/models/user'
-import expressJwt from 'express-jwt'
+import { expressjwt, UnauthorizedError } from 'express-jwt'
 import jwt from 'jsonwebtoken'
-import jws from 'jws'
 import sanitizeHtmlLib from 'sanitize-html'
 import sanitizeFilenameLib from 'sanitize-filename'
 import * as utils from './utils'
+import { loadSessionKeys } from './sessionKeys'
 
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import * as z85 from 'z85'
 
-export const publicKey = fs ? fs.readFileSync('encryptionkeys/jwt.pub', 'utf8') : 'placeholder-public-key'
-const privateKey = '-----BEGIN RSA PRIVATE KEY-----\r\nMIICXAIBAAKBgQDNwqLEe9wgTXCbC7+RPdDbBbeqjdbs4kOPOIGzqLpXvJXlxxW8iMz0EaM4BKUqYsIa+ndv3NAn2RxCd5ubVdJJcX43zO6Ko0TFEZx/65gY3BE0O6syCEmUP4qbSd6exou/F+WTISzbQ5FBVPVmhnYhG/kpwt/cIxK5iUn5hm+4tQIDAQABAoGBAI+8xiPoOrA+KMnG/T4jJsG6TsHQcDHvJi7o1IKC/hnIXha0atTX5AUkRRce95qSfvKFweXdJXSQ0JMGJyfuXgU6dI0TcseFRfewXAa/ssxAC+iUVR6KUMh1PE2wXLitfeI6JLvVtrBYswm2I7CtY0q8n5AGimHWVXJPLfGV7m0BAkEA+fqFt2LXbLtyg6wZyxMA/cnmt5Nt3U2dAu77MzFJvibANUNHE4HPLZxjGNXN+a6m0K6TD4kDdh5HfUYLWWRBYQJBANK3carmulBwqzcDBjsJ0YrIONBpCAsXxk8idXb8jL9aNIg15Wumm2enqqObahDHB5jnGOLmbasizvSVqypfM9UCQCQl8xIqy+YgURXzXCN+kwUgHinrutZms87Jyi+D8Br8NY0+Nlf+zHvXAomD2W5CsEK7C+8SLBr3k/TsnRWHJuECQHFE9RA2OP8WoaLPuGCyFXaxzICThSRZYluVnWkZtxsBhW2W8z1b8PvWUE7kMy7TnkzeJS2LSnaNHoyxi7IaPQUCQCwWU4U+v4lD7uYBw00Ga/xt+7+UqFPlPVdz1yyr4q24Zxaw0LgmuEvgU5dycq8N7JxjTubX0MIRR+G9fmDBBl8=\r\n-----END RSA PRIVATE KEY-----'
+const { privateKey, publicKey } = loadSessionKeys()
+const sessionAlgorithm = 'RS256' as const
+let sessionGeneration = crypto.randomUUID()
+const sessions = new Map<string, ResponseWithUser>()
+const latestSession = new Map<number, string>()
+const deluxeKey = crypto.hkdfSync('sha256', privateKey.export({ type: 'pkcs8', format: 'der' }), '', 'juice-shop-deluxe-membership', 32)
 
 interface ResponseWithUser {
   status?: string
@@ -29,13 +32,11 @@ interface ResponseWithUser {
 }
 
 interface IAuthenticatedUsers {
-  tokenMap: Record<string, ResponseWithUser>
-  idMap: Record<string, string>
   put: (token: string, user: ResponseWithUser) => void
   get: (token?: string) => ResponseWithUser | undefined
   tokenOf: (user: UserModel) => string | undefined
   from: (req: Request) => ResponseWithUser | undefined
-  updateFrom: (req: Request, user: ResponseWithUser) => any
+  updateFrom: (req: Request, user: ResponseWithUser) => void
 }
 
 export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
@@ -49,11 +50,48 @@ export const cutOffPoisonNullByte = (str: string) => {
   return str
 }
 
-export const isAuthorized = () => expressJwt(({ secret: publicKey }) as any)
-export const denyAll = () => expressJwt({ secret: '' + Math.random() } as any)
-export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
-export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
-export const decode = (token: string) => { return jws.decode(token)?.payload }
+export const getSessionGeneration = () => sessionGeneration
+
+export function resetSessionGeneration () {
+  sessionGeneration = crypto.randomUUID()
+  sessions.clear()
+  latestSession.clear()
+}
+
+function isSessionClaims (claims: string | jwt.JwtPayload | undefined) {
+  return typeof claims === 'object' && claims !== null && claims.aud === sessionGeneration &&
+    typeof claims.exp === 'number' && claims.type === undefined
+}
+
+export const isAuthorized = () => expressjwt({
+  secret: publicKey,
+  algorithms: [sessionAlgorithm],
+  isRevoked: async (_req, token) => !isSessionClaims(token?.payload)
+})
+export const denyAll = () => (_req: Request, _res: Response, next: NextFunction) => {
+  next(new UnauthorizedError('invalid_token', { message: 'Access denied' }))
+}
+export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: sessionAlgorithm, audience: sessionGeneration })
+export const verifiedClaims = (token?: string) => {
+  if (!token) return undefined
+  try {
+    const claims = jwt.verify(token, publicKey, { algorithms: [sessionAlgorithm], audience: sessionGeneration })
+    return claims !== null && typeof claims === 'object' && typeof claims.exp === 'number' ? claims : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function verifiedSessionClaims (token?: string) {
+  const claims = verifiedClaims(token)
+  return isSessionClaims(claims) ? claims : undefined
+}
+
+export const verify = (token: string) => verifiedClaims(token) !== undefined
+export const decode = (token: string) => {
+  const decoded = jwt.decode(token)
+  return decoded !== null && typeof decoded === 'object' ? decoded : undefined
+}
 
 export const sanitizeHtml = (html: string) => sanitizeHtmlLib(String(html))
 export const sanitizeLegacy = (input = '') => input.replace(/<(?:\w+)\W+?[\w]/gi, '')
@@ -68,25 +106,33 @@ export const sanitizeSecure = (html: string): string => {
 }
 
 export const authenticatedUsers: IAuthenticatedUsers = {
-  tokenMap: {},
-  idMap: {},
-  put: function (token: string, user: ResponseWithUser) {
-    this.tokenMap[token] = user
-    this.idMap[user.data.id] = token
+  put: function (token, user) {
+    if (verifiedSessionClaims(token) === undefined) return
+    sessions.set(token, user)
+    latestSession.set(user.data.id, token)
   },
-  get: function (token?: string) {
-    return token ? this.tokenMap[utils.unquote(token)] : undefined
+  get: function (token) {
+    if (typeof token !== 'string') return undefined
+    const key = utils.unquote(token)
+    const user = sessions.get(key)
+    if (user === undefined) return undefined
+    if (verifiedSessionClaims(key) !== undefined) return user
+
+    sessions.delete(key)
+    if (latestSession.get(user.data.id) === key) latestSession.delete(user.data.id)
+    return undefined
   },
-  tokenOf: function (user: UserModel) {
-    return user ? this.idMap[user.id] : undefined
+  tokenOf: function (user) {
+    const token = user ? latestSession.get(user.id) : undefined
+    return this.get(token) === undefined ? undefined : token
   },
-  from: function (req: Request) {
+  from: function (req) {
+    return this.get(utils.jwtFrom(req))
+  },
+  updateFrom: function (req, user) {
     const token = utils.jwtFrom(req)
-    return token ? this.get(token) : undefined
-  },
-  updateFrom: function (req: Request, user: ResponseWithUser) {
-    const token = utils.jwtFrom(req)
-    this.put(token, user)
+    const current = this.get(token)
+    if (token && current?.data.id === user.data.id) this.put(token, user)
   }
 }
 
@@ -147,13 +193,13 @@ export const roles = {
 }
 
 export const deluxeToken = (email: string) => {
-  const hmac = crypto.createHmac('sha256', privateKey)
+  const hmac = crypto.createHmac('sha256', deluxeKey)
   return hmac.update(email + roles.deluxe).digest('hex')
 }
 
 export const isAccounting = () => {
   return (req: Request, res: Response, next: NextFunction) => {
-    const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
+    const decodedToken = verifiedSessionClaims(utils.jwtFrom(req))
     if (decodedToken?.data?.role === roles.accounting) {
       next()
     } else {
@@ -163,35 +209,31 @@ export const isAccounting = () => {
 }
 
 export const isDeluxe = (req: Request) => {
-  const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
+  const decodedToken = verifiedSessionClaims(utils.jwtFrom(req))
   return decodedToken?.data?.role === roles.deluxe && decodedToken?.data?.deluxeToken && decodedToken?.data?.deluxeToken === deluxeToken(decodedToken?.data?.email)
 }
 
 export const isCustomer = (req: Request) => {
-  const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
+  const decodedToken = verifiedSessionClaims(utils.jwtFrom(req))
   return decodedToken?.data?.role === roles.customer
 }
 
 export const appendUserId = () => {
   return (req: Request, res: Response, next: NextFunction) => {
-    try {
-      req.body.UserId = authenticatedUsers.tokenMap[utils.jwtFrom(req)].data.id
-      next()
-    } catch (error: unknown) {
-      res.status(401).json({ status: 'error', message: utils.getErrorMessage(error) })
+    const user = authenticatedUsers.from(req)
+    if (user === undefined) {
+      res.status(401).json({ status: 'error', message: 'Invalid session' })
+      return
     }
+    req.body.UserId = user.data.id
+    next()
   }
 }
 
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
-  const token = req.cookies.token || utils.jwtFrom(req)
-  if (token && authenticatedUsers.get(token) === undefined) {
-    jwt.verify(token, publicKey, (err: Error | null, decoded: any) => {
-      if (err === null && decoded?.data !== undefined) {
-        authenticatedUsers.put(token, decoded)
-        res.cookie('token', token)
-      }
-    })
+  const token = utils.jwtFrom(req)
+  if (token && !req.cookies?.token && authenticatedUsers.get(token) !== undefined) {
+    res.cookie('token', token)
   }
   next()
 }

@@ -8,14 +8,18 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
-import * as security from '../../lib/insecurity'
+import { loginAsNewUser } from './helpers/auth'
 
 let app: Express
-const authHeader = { Authorization: 'Bearer ' + security.authorize(), 'content-type': 'application/json' }
+let authHeader: Record<string, string>
+let userId: number
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  const session = await loginAsNewUser(app)
+  authHeader = session.authHeader
+  userId = session.user.id
 }, { timeout: 60000 })
 
 void describe('/api/PrivacyRequests', () => {
@@ -24,7 +28,7 @@ void describe('/api/PrivacyRequests', () => {
       .post('/api/PrivacyRequests')
       .set(authHeader)
       .send({
-        UserId: 1,
+        UserId: userId,
         deletionRequested: false
       })
     assert.equal(res.status, 201)

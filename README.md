@@ -109,6 +109,27 @@ For a detailed introduction, full list of features and architecture overview ple
 4. Browse to <http://localhost:3000> (on macOS and Windows browse to
    <http://192.168.99.100:3000> if you are using docker-machine instead of the native docker installation)
 
+#### Session signing on the fixed fork
+
+Development and test processes generate a fresh RSA key by default. For production, set NODE_ENV=production and point JUICE_SHOP_SESSION_KEY_FILE to an operator-provisioned PEM-encoded RSA private key of at least 2048 bits. A missing production key or an invalid configured key stops startup. Keep key material outside the repository and Docker image.
+
+For container deployment, build the fixed fork from the root Dockerfile. Use a read-only secret mount and set both environment variables on the running container. The files under infrastructure are training materials.
+
+```sh
+docker build -t juice-shop-fixed .
+docker run --rm -p 127.0.0.1:3000:3000 \
+  -e NODE_ENV=production \
+  -e JUICE_SHOP_SESSION_KEY_FILE=/run/secrets/juice-session.pem \
+  --mount type=bind,src=/absolute/path/to/session.pem,dst=/run/secrets/juice-session.pem,readonly \
+  juice-shop-fixed
+```
+
+The application recreates its database on startup. A session belongs to the process that issued it. Users must sign in again after each restart, even when the server reuses the same signing key. Active sessions expire after six hours.
+
+Rotating the signing key invalidates existing Deluxe proofs. Keep recovery of each prior membership on hold until an operator verifies the original entitlement and explicitly approves reissuing its proof under the new key. Treat a reissued proof as recovery of an existing membership and keep purchase and payment flows outside recovery.
+
+The unsigned JWT, algorithm-confusion JWT, and legacy leaked-signing-key training exercises are retired on this fork.
+
 ### Vagrant
 
 1. Install [Vagrant](https://www.vagrantup.com/downloads.html) and

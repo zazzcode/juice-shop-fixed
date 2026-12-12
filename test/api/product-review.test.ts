@@ -9,7 +9,7 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { loginAsNewUser } from './helpers/auth'
 import { type Product } from '../../data/types'
 import { challenges } from '../../data/datacache'
 import * as db from '../../data/mongodb'
@@ -23,6 +23,19 @@ before(async () => {
   const result = await createTestApp()
   app = result.app
 }, { timeout: 60000 })
+
+async function createOwnedReview (app: Express) {
+  const { user, authHeader } = await loginAsNewUser(app)
+  const message = 'Original review from the signed-in customer'
+  const route = '/rest/products/1/reviews'
+  const created = await request(app).put(route).set(authHeader).send({ author: user.email, message })
+  assert.equal(created.status, 201)
+  const listed = await request(app).get(route)
+  assert.equal(listed.status, 200)
+  const review = listed.body.data.find((entry: { author: string, message: string }) => entry.author === user.email && entry.message === message)
+  assert.equal(typeof review?._id, 'string')
+  return { authHeader, reviewId: review._id as string }
+}
 
 void describe('/rest/products/:id/reviews', () => {
   void it('GET product reviews by product id', async () => {
@@ -75,6 +88,7 @@ void describe('/rest/products/reviews', () => {
   })
 
   void it('PATCH single product review can be edited', async () => {
+    const { authHeader, reviewId } = await createOwnedReview(app)
     const res = await request(app)
       .patch('/rest/products/reviews')
       .set(authHeader)
@@ -100,6 +114,7 @@ void describe('/rest/products/reviews', () => {
   })
 
   void it('PATCH single product review returns 500 when the update fails', async (t) => {
+    const { authHeader, reviewId } = await createOwnedReview(app)
     t.mock.method(db.reviewsCollection, 'update', async () => { throw new Error('Review update error') })
 
     const res = await request(app)
@@ -165,13 +180,10 @@ void describe('/rest/products/reviews', () => {
   })
 
   void it('POST non-existing product review cannot be liked', async () => {
-    const { token } = await login(app, {
-      email: 'bjoern.kimminich@gmail.com',
-      password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
-    })
+    const { authHeader } = await loginAsNewUser(app)
     const res = await request(app)
       .post('/rest/products/reviews')
-      .set({ Authorization: `Bearer ${token}` })
+      .set(authHeader)
       .send({
         id: 'does not exist'
       })
@@ -179,13 +191,10 @@ void describe('/rest/products/reviews', () => {
   })
 
   void it('POST single product review can be liked', async () => {
-    const { token } = await login(app, {
-      email: 'bjoern.kimminich@gmail.com',
-      password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
-    })
+    const { authHeader } = await loginAsNewUser(app)
     const res = await request(app)
       .post('/rest/products/reviews')
-      .set({ Authorization: `Bearer ${token}` })
+      .set(authHeader)
       .send({
         id: reviewId
       })

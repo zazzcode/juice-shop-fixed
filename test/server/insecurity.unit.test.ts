@@ -7,6 +7,7 @@
 import z85 from 'z85'
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from '@juice-shop/models/user'
 import type { Request } from 'express'
@@ -84,9 +85,11 @@ void describe('insecurity', () => {
 
   void describe('authenticatedUsers', () => {
     void it('returns user by associated token', () => {
-      security.authenticatedUsers.put('11111', { data: { id: 1 } as unknown as UserModel })
+      const user = { data: { id: 1 } as unknown as UserModel }
+      const token = security.authorize(user)
+      security.authenticatedUsers.put(token, user)
 
-      assert.deepEqual(security.authenticatedUsers.get('11111'), { data: { id: 1 } })
+      assert.deepEqual(security.authenticatedUsers.get(token), { data: { id: 1 } })
     })
 
     void it('returns undefined if no token is passed in', () => {
@@ -94,15 +97,19 @@ void describe('insecurity', () => {
     })
 
     void it('returns token by associated user', () => {
-      security.authenticatedUsers.put('11111', { data: { id: 1 } as unknown as UserModel })
+      const user = { data: { id: 1 } as unknown as UserModel }
+      const token = security.authorize(user)
+      security.authenticatedUsers.put(token, user)
 
-      assert.equal(security.authenticatedUsers.tokenOf({ id: 1 } as unknown as UserModel), '11111')
+      assert.equal(security.authenticatedUsers.tokenOf({ id: 1 } as unknown as UserModel), token)
     })
 
     void it('returns user by associated token from request', () => {
-      security.authenticatedUsers.put('11111', { data: { id: 1 } as unknown as UserModel })
+      const user = { data: { id: 1 } as unknown as UserModel }
+      const token = security.authorize(user)
+      security.authenticatedUsers.put(token, user)
 
-      assert.deepEqual(security.authenticatedUsers.from({ headers: { authorization: 'Bearer 11111' } } as unknown as Request), { data: { id: 1 } })
+      assert.deepEqual(security.authenticatedUsers.from({ headers: { authorization: `Bearer ${token}` } } as unknown as Request), { data: { id: 1 } })
     })
 
     void it('returns undefined if no token is present in request', () => {
@@ -205,8 +212,11 @@ void describe('insecurity', () => {
   })
 
   void describe('deluxeToken', () => {
-    void it('returns SHA-256 HMAC with private key as salt for email and deluxe role', () => {
-      assert.equal(security.deluxeToken('test@juice-sh.op'), '91e2b6493fda679d95ae05ac0d1cdce82c2ad4f7b518202a3ed54732531bc7e1')
+    void it('derives a stable distinct deluxe membership token for each email', () => {
+      const token = security.deluxeToken('member@example.invalid')
+      assert.match(token, /^[a-f0-9]{64}$/)
+      assert.equal(token, security.deluxeToken('member@example.invalid'))
+      assert.notEqual(token, security.deluxeToken('other@example.invalid'))
     })
   })
 
@@ -239,6 +249,15 @@ void describe('insecurity', () => {
       const user = { data: { email: 'deluxe@juice-sh.op', role: 'deluxe', deluxeToken: 'invalid' } }
       const token = security.authorize(user)
       assert.equal(security.isDeluxe({ headers: { authorization: `Bearer ${token}` } } as unknown as Request), false)
+    })
+
+    void it('rejects a prior-key deluxe proof inside a newly issued session', () => {
+      const email = 'member@example.invalid'
+      const priorProof = createHmac('sha256', 'synthetic-previous-key').update(email + 'deluxe').digest('hex')
+      const session = security.authorize({ data: { email, role: 'deluxe', deluxeToken: priorProof } })
+      const request = { headers: { authorization: `Bearer ${session}` } } as unknown as Request
+      assert.ok(security.verify(session))
+      assert.equal(security.isDeluxe(request), false)
     })
 
     void it('returns false if decoded token has other role', () => {
@@ -274,8 +293,10 @@ void describe('insecurity', () => {
 
   void describe('authenticatedUsers.updateFrom', () => {
     void it('updates user in token map', () => {
-      const token = '22222'
-      const user = { data: { id: 2 } } as any
+      const original = { data: { id: 2 } as unknown as UserModel }
+      const user = { data: { id: 2, email: 'updated@example.invalid' } as unknown as UserModel }
+      const token = security.authorize(original)
+      security.authenticatedUsers.put(token, original)
       security.authenticatedUsers.updateFrom({ headers: { authorization: `Bearer ${token}` } } as Request, user)
       assert.deepEqual(security.authenticatedUsers.get(token), user)
     })
@@ -306,8 +327,8 @@ void describe('insecurity', () => {
     })
 
     void it('appendUserId should append user id to req.body', () => {
-      const token = '33333'
-      const user = { data: { id: 3 } } as any
+      const user = { data: { id: 3 } as unknown as UserModel }
+      const token = security.authorize(user)
       security.authenticatedUsers.put(token, user)
       const req = { headers: { authorization: `Bearer ${token}` }, body: {} } as any
       let nextCalled = false

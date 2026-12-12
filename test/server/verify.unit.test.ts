@@ -6,13 +6,18 @@
 import { describe, it, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import config from 'config'
+import { generateKeyPairSync } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import jwt from 'jsonwebtoken'
 import { challenges, products, setRetrieveBlueprintChallengeFile } from '../../data/datacache'
 import type { Product, Challenge } from '@juice-shop/data/types'
 import type { Product as ProductConfig } from '../../lib/config.schema'
 import * as security from '../../lib/insecurity'
+import { loadSessionKeys, validateSessionKey } from '../../lib/sessionKeys'
 import { type UserModel } from '@juice-shop/models/user'
 import * as verify from '../../routes/verify'
-import { isWindows } from '../../lib/utils'
 
 void describe('verify', () => {
   let req: any
@@ -31,19 +36,23 @@ void describe('verify', () => {
   })
 
   void describe('"forgedFeedbackChallenge"', () => {
+    let token: string
+
     beforeEach(() => {
-      security.authenticatedUsers.put('token12345', {
+      const user = {
         data: {
           id: 42,
           email: 'test@juice-sh.op'
         } as unknown as UserModel
-      })
+      }
+      token = security.authorize(user)
+      security.authenticatedUsers.put(token, user)
       challenges.forgedFeedbackChallenge = { solved: false, save } as unknown as Challenge
     })
 
     void it('is not solved when an authenticated user passes his own ID when writing feedback', () => {
       req.body.UserId = 42
-      req.headers = { authorization: 'Bearer token12345' }
+      req.headers = { authorization: `Bearer ${token}` }
 
       verify.forgedFeedbackChallenge()(req, res, next)
 
@@ -52,7 +61,7 @@ void describe('verify', () => {
 
     void it('is not solved when an authenticated user passes no ID when writing feedback', () => {
       req.body.UserId = undefined
-      req.headers = { authorization: 'Bearer token12345' }
+      req.headers = { authorization: `Bearer ${token}` }
 
       verify.forgedFeedbackChallenge()(req, res, next)
 
@@ -61,7 +70,7 @@ void describe('verify', () => {
 
     void it('is solved when an authenticated user passes someone elses ID when writing feedback', () => {
       req.body.UserId = 1
-      req.headers = { authorization: 'Bearer token12345' }
+      req.headers = { authorization: `Bearer ${token}` }
 
       verify.forgedFeedbackChallenge()(req, res, next)
 
@@ -273,90 +282,89 @@ void describe('verify', () => {
     })
   })
 
-  void describe('jwtChallenges', () => {
-    beforeEach(() => {
-      challenges.jwtUnsignedChallenge = { solved: false, save } as unknown as Challenge
-      challenges.jwtForgedChallenge = { solved: false, save, disabledEnv: 'Windows' } as unknown as Challenge
+  void describe('session signing', () => {
+    void it('verifies an ordinary signed session', () => {
+      const session = security.authorize({ data: { id: 123 } })
+      assert.ok(security.verify(session))
+      assert.equal(security.decode(session)?.data.id, 123)
     })
 
-    void it('"jwtUnsignedChallenge" is solved when forged unsigned token has email jwtn3d@juice-sh.op in the payload', () => {
-      req.headers = { authorization: 'Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJkYXRhIjp7ImVtYWlsIjoiand0bjNkQGp1aWNlLXNoLm9wIn0sImlhdCI6MTUwODYzOTYxMiwiZXhwIjo5OTk5OTk5OTk5fQ.' }
-
-      verify.jwtChallenges()(req, res, next)
-
-      assert.equal(challenges.jwtUnsignedChallenge.solved, true)
+    void it('uses RS256 and expires newly issued sessions after six hours', () => {
+      const session = jwt.decode(security.authorize(), { complete: true })
+      assert.equal(session?.header.alg, 'RS256')
+      const payload = session?.payload
+      assert.ok(typeof payload === 'object' && typeof payload.exp === 'number' && typeof payload.iat === 'number')
+      assert.equal(payload.exp - payload.iat, 6 * 60 * 60)
     })
 
-    void it('"jwtUnsignedChallenge" is solved when forged unsigned token has string "jwtn3d@" in the payload', () => {
-      req.headers = { authorization: 'Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJkYXRhIjp7ImVtYWlsIjoiand0bjNkQCJ9LCJpYXQiOjE1MDg2Mzk2MTIsImV4cCI6OTk5OTk5OTk5OX0.' }
-
-      verify.jwtChallenges()(req, res, next)
-
-      assert.equal(challenges.jwtUnsignedChallenge.solved, true)
+    void it('rejects a missing session', () => {
+      assert.equal(security.verify(''), false)
     })
 
-    void it('"jwtUnsignedChallenge" is not solved via regularly signed token even with email jwtn3d@juice-sh.op in the payload', () => {
-      const token = security.authorize({ data: { email: 'jwtn3d@juice-sh.op' } })
-      req.headers = { authorization: `Bearer ${token}` }
-
-      verify.jwtChallenges()(req, res, next)
-
-      assert.equal(challenges.jwtUnsignedChallenge.solved, false)
+    void it('rejects text that is not a session', () => {
+      assert.equal(security.verify('signed-out'), false)
+      assert.equal(security.decode('signed-out'), undefined)
     })
 
-    void it('"jwtForgedChallenge" is solved when forged token HMAC-signed with public RSA-key has email rsa_lord@juice-sh.op in the payload', { skip: isWindows() ? 'not supported on Windows' : false }, () => {
-      req.headers = { authorization: 'Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJkYXRhIjp7ImVtYWlsIjoicnNhX2xvcmRAanVpY2Utc2gub3AifSwiaWF0IjoxNTgyMjIxNTc1fQ.ycFwtqh4ht4Pq9K5rhiPPY256F9YCTIecd4FHFuSEAg' }
-
-      verify.jwtChallenges()(req, res, next)
-
-      assert.equal(challenges.jwtForgedChallenge.solved, true)
+    void it('issues signed purpose claims for setup flows', () => {
+      const setup = security.authorize({ userId: 123, type: 'setup' })
+      assert.ok(security.verify(setup))
+      assert.equal(security.decode(setup)?.type, 'setup')
+      assert.equal(security.decode(setup)?.userId, 123)
     })
 
-    void it('"jwtForgedChallenge" is solved when forged token HMAC-signed with public RSA-key has string "rsa_lord@" in the payload', { skip: isWindows() ? 'not supported on Windows' : false }, () => {
-      req.headers = { authorization: 'Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJkYXRhIjp7ImVtYWlsIjoicnNhX2xvcmRAIn0sImlhdCI6MTU4MjIyMTY3NX0.50f6VAIQk2Uzpf3sgH-1JVrrTuwudonm2DKn2ec7Tg8' }
-
-      verify.jwtChallenges()(req, res, next)
-
-      assert.equal(challenges.jwtForgedChallenge.solved, true)
+    void it('generates an adequate ephemeral development key', () => {
+      const { privateKey } = loadSessionKeys(undefined, 'development')
+      assert.equal(privateKey.asymmetricKeyType, 'rsa')
+      assert.ok((privateKey.asymmetricKeyDetails?.modulusLength ?? 0) >= 2048)
     })
 
-    void it('"jwtForgedChallenge" is not solved when token regularly signed with private RSA-key has email rsa_lord@juice-sh.op in the payload', { skip: isWindows() ? 'not supported on Windows' : false }, () => {
-      const token = security.authorize({ data: { email: 'rsa_lord@juice-sh.op' } })
-      req.headers = { authorization: `Bearer ${token}` }
-
-      verify.jwtChallenges()(req, res, next)
-
-      assert.equal(challenges.jwtForgedChallenge.solved, false)
+    void it('requires an operator key in production', () => {
+      assert.throws(() => loadSessionKeys(undefined, 'production'), /is required in production/)
     })
 
-    void it('"iacLeakedKeyChallenge" is solved when RS256-signed token has email cloud-admin@juice-sh.op in the payload', () => {
-      challenges.iacLeakedKeyChallenge = { solved: false, save } as unknown as Challenge
-      const token = security.authorize({ data: { email: 'cloud-admin@juice-sh.op' } })
-      req.headers = { authorization: `Bearer ${token}` }
-
-      verify.jwtChallenges()(req, res, next)
-
-      assert.equal(challenges.iacLeakedKeyChallenge.solved, true)
+    void it('rejects an invalid configured session key without fallback', () => {
+      const directory = mkdtempSync(join(tmpdir(), 'juice-session-test-'))
+      try {
+        const filename = join(directory, 'invalid.pem')
+        writeFileSync(filename, 'invalid fixture', { mode: 0o600 })
+        assert.throws(() => loadSessionKeys(filename, 'development'), /Cannot load the configured session signing key/)
+      } finally {
+        rmSync(directory, { recursive: true, force: true })
+      }
     })
 
-    void it('"iacLeakedKeyChallenge" is solved when RS256-signed token has string "cloud-admin@" in the payload', () => {
-      challenges.iacLeakedKeyChallenge = { solved: false, save } as unknown as Challenge
-      const token = security.authorize({ data: { email: 'cloud-admin@' } })
-      req.headers = { authorization: `Bearer ${token}` }
-
-      verify.jwtChallenges()(req, res, next)
-
-      assert.equal(challenges.iacLeakedKeyChallenge.solved, true)
+    void it('rejects RSA metadata below the minimum session key size', () => {
+      assert.throws(
+        () => { validateSessionKey({ asymmetricKeyType: 'rsa', asymmetricKeyDetails: { modulusLength: 1024 } }) },
+        /RSA private key of at least 2048 bits/
+      )
     })
 
-    void it('"iacLeakedKeyChallenge" is not solved when token has wrong email', () => {
-      challenges.iacLeakedKeyChallenge = { solved: false, save } as unknown as Challenge
-      const token = security.authorize({ data: { email: 'admin@juice-sh.op' } })
-      req.headers = { authorization: `Bearer ${token}` }
+    void it('applies the RSA policy to a decoded operator key', () => {
+      const directory = mkdtempSync(join(tmpdir(), 'juice-session-test-'))
+      try {
+        const filename = join(directory, 'non-rsa.pem')
+        const pair = generateKeyPairSync('ed25519')
+        writeFileSync(filename, pair.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 })
+        assert.throws(() => loadSessionKeys(filename, 'production'), /RSA private key of at least 2048 bits/)
+      } finally {
+        rmSync(directory, { recursive: true, force: true })
+      }
+    })
 
-      verify.jwtChallenges()(req, res, next)
-
-      assert.equal(challenges.iacLeakedKeyChallenge.solved, false)
+    void it('loads the same operator key across independent instances', () => {
+      const directory = mkdtempSync(join(tmpdir(), 'juice-session-test-'))
+      try {
+        const filename = join(directory, 'session.pem')
+        const pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
+        writeFileSync(filename, pair.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 })
+        const first = loadSessionKeys(filename, 'production').publicKey
+        const second = loadSessionKeys(filename, 'production').publicKey
+        assert.ok(first.equals(second))
+      } finally {
+        rmSync(directory, { recursive: true, force: true })
+      }
     })
   })
 

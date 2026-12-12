@@ -5,10 +5,23 @@
 
 import request from 'supertest'
 import { generateSync } from 'otplib'
+import { randomUUID } from 'node:crypto'
 import type { Express } from 'express'
 import * as security from '../../../lib/insecurity'
+import { UserModel } from '../../../models/user'
 
 const jsonHeader = { 'content-type': 'application/json' }
+
+export async function loginAsNewUser (app: Express, role = security.roles.customer) {
+  const email = `api-user-${randomUUID()}@example.invalid`
+  const password = randomUUID()
+  const user = await UserModel.create({ email, password, role })
+  const { token } = await login(app, { email, password })
+  return {
+    user,
+    authHeader: { ...jsonHeader, Authorization: `Bearer ${token}` }
+  }
+}
 
 export async function login (app: Express, { email, password, totpSecret }: { email: string, password: string, totpSecret?: string }) {
   const loginRes = await request(app)

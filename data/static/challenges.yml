@@ -449,19 +449,11 @@
   category: 'Vulnerable Components'
   tags:
     - JWT
-  description: 'Forge an almost properly RSA-signed JWT token that impersonates the (non-existing) user <i>rsa_lord@juice-sh.op</i>.'
+  description: 'Retired on this fork. Session verification accepts only one signing algorithm.'
+  retired: true
   difficulty: 6
-  hints:
-    - 'This challenge is explicitly not about acquiring the RSA private key used for JWT signing.'
-    - 'The three generic hints from Forge an essentially unsigned JWT token also help with this challenge.'
-    - 'Instead of enforcing no encryption to be applied, try to apply a more sophisticated exploit against the JWT libraries used in the Juice Shop.'
-    - 'Getting your hands on the public RSA key the application employs for its JWTs is mandatory for this challenge.'
-    - 'Finding the corresponding private key should actually be impossible, but that obviously doesn’t make this challenge unsolvable.'
-    - 'Make sure your JWT is URL safe!'
   mitigationUrl: 'https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html'
   key: jwtForgedChallenge
-  disabledEnv:
-    - Windows
 -
   name: 'Forgotten Developer Backup'
   category: 'Sensitive Data Exposure'
@@ -1137,14 +1129,9 @@
   category: 'Vulnerable Components'
   tags:
     - JWT
-  description: 'Forge an essentially unsigned JWT token that impersonates the (non-existing) user <i>jwtn3d@juice-sh.op</i>.'
+  description: 'Retired on this fork. Sessions require a verified RSA signature.'
+  retired: true
   difficulty: 5
-  hints:
-    - 'This challenge exploits a weird option that is supported when signing tokens with JWT.'
-    - 'You should begin with retrieving a valid JWT from the application’s Authorization request header.'
-    - 'A JWT is only given to users who have logged in. They have a limited validity, so better do not dawdle.'
-    - 'Try to convince the site to give you a valid token with the required payload while downgrading to no encryption at all.'
-    - 'Make sure your JWT is URL safe!'
   mitigationUrl: 'https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html'
   key: jwtUnsignedChallenge
 -
@@ -1570,13 +1557,9 @@
   category: 'Sensitive Data Exposure'
   tags:
     - JWT
-  description: 'Log in with the cloud admin''s user account <i>without</i> using SQL Injection.'
+  description: 'Retired on this fork. Production session signing uses an operator-provisioned private key.'
+  retired: true
   difficulty: 4
-  hints:
-    - 'Brute forcing the password will not work. The password is too strong.'
-    - 'There might be another way to authenticate besides using the correct password.'
-    - 'Look for sensitive information that was accidentally deployed alongside the application.'
-    - 'Some Terraform file in the infrastructure directory accessible from the web application contains sensitive information that can be used to forge authentication tokens.'
   mitigationUrl: 'https://cheatsheetseries.owasp.org/cheatsheets/Infrastructure_as_Code_Security_Cheat_Sheet.html'
   key: iacLeakedKeyChallenge
 -
