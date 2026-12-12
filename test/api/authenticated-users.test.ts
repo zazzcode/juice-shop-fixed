@@ -8,16 +8,16 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import * as security from '../../lib/insecurity'
-import config from 'config'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { loginAsNewUser } from './helpers/auth'
 
 let app: Express
-const authHeader = { Authorization: `Bearer ${security.authorize({ data: { email: 'admin@juice-sh.op' } })}`, 'content-type': 'application/json' }
+let authHeader: Record<string, string>
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  authHeader = (await loginAsNewUser(app, security.roles.admin)).authHeader
 }, { timeout: 60000 })
 
 void describe('/rest/user/authentication-details', () => {
@@ -32,10 +32,7 @@ void describe('/rest/user/authentication-details', () => {
   })
 
   void it('GET returns lastLoginTime for users with active sessions', async () => {
-    await login(app, {
-      email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
-    })
+    const { user } = await loginAsNewUser(app)
 
     const res = await request(app)
       .get('/rest/user/authentication-details')
@@ -43,8 +40,8 @@ void describe('/rest/user/authentication-details', () => {
 
     assert.equal(res.status, 200)
 
-    const jim = res.body.data.find((user: any) => user.email.startsWith('jim@'))
-    assert.ok(jim, 'Expected to find jim in the user list')
-    assert.equal(typeof jim.lastLoginTime, 'number')
+    const activeUser = res.body.data.find((entry: { email: string }) => entry.email === user.email)
+    assert.ok(activeUser, 'Expected to find the signed-in user in the user list')
+    assert.equal(typeof activeUser.lastLoginTime, 'number')
   })
 })
