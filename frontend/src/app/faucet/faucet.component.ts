@@ -1,4 +1,4 @@
-import { Component, ChangeDetectorRef, inject, OnInit, ChangeDetectionStrategy } from '@angular/core'
+import { Component, ChangeDetectorRef, inject, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core'
 import { KeysService } from '../Services/keys.service'
 import { SnackBarHelperService } from '../Services/snack-bar-helper.service'
 import { TranslateService, TranslateModule } from '@ngx-translate/core'
@@ -7,14 +7,8 @@ import {
   BeeTokenABI,
   nftABI
 } from '../../assets/public/ContractABIs'
-import { getDefaultProvider, ethers, type BigNumber } from 'ethers'
-import {
-  createClient,
-  connect,
-  disconnect,
-  getAccount,
-  InjectedConnector
-} from '@wagmi/core'
+import { ethers } from 'ethers'
+import { getInjectedWallet, createWalletProvider, connectWallet } from '../shared/injected-wallet'
 import { FormsModule } from '@angular/forms'
 import { MatInputModule } from '@angular/material/input'
 import { MatFormFieldModule, MatLabel } from '@angular/material/form-field'
@@ -23,12 +17,6 @@ import { MatButtonModule } from '@angular/material/button'
 import { MatCardModule } from '@angular/material/card'
 import { MatIconModule } from '@angular/material/icon'
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const client = createClient({
-  autoConnect: true,
-  provider: getDefaultProvider()
-})
-const { ethereum } = window
 
 const nftAddress = '0x41427790c94E7a592B17ad694eD9c06A02bb9C39'
 const BeeTokenAddress = '0x36435796Ca9be2bf150CE0dECc2D8Fab5C4d6E13'
@@ -41,7 +29,7 @@ const BeeFaucetAddress = '0x860e3616aD0E0dEDc23352891f3E10C4131EA5BC'
   styleUrls: ['./faucet.component.scss'],
   imports: [MatCardModule, TranslateModule, MatButtonModule, MatFormFieldModule, MatLabel, MatInputModule, FormsModule, MatIconModule]
 })
-export class FaucetComponent implements OnInit {
+export class FaucetComponent implements OnInit, OnDestroy {
   private readonly keysService = inject(KeysService)
   private readonly snackBarHelperService = inject(SnackBarHelperService)
   private readonly translateService = inject(TranslateService)
@@ -61,6 +49,9 @@ export class FaucetComponent implements OnInit {
   errorMessage = ''
   metamaskAddress = ''
 
+  private readonly injectedWallet = getInjectedWallet()
+  private readonly chainChanged = () => { void this.handleChainChanged() }
+
   ngOnInit (): void {
     this.translateService.get('NFT_MINT_TEXT_INTRO').subscribe((translatedString: string) => {
       this.nftMintText = translatedString
@@ -68,7 +59,7 @@ export class FaucetComponent implements OnInit {
     this.handleAuth()
     this.checkNftMinted()
     this.nftMintListener()
-    window.ethereum.on('chainChanged', this.handleChainChanged.bind(this))
+    this.injectedWallet?.on?.('chainChanged', this.chainChanged)
   }
 
   nftMintListener () {
@@ -108,8 +99,8 @@ export class FaucetComponent implements OnInit {
 
   async fetchMyBeeBalance () {
     try {
-      const provider = new ethers.providers.Web3Provider(window.ethereum)
-      const signer = provider.getSigner()
+      const provider = createWalletProvider()
+      const signer = await provider.getSigner()
 
       const contract = new ethers.Contract(
         BeeTokenAddress,
@@ -117,11 +108,8 @@ export class FaucetComponent implements OnInit {
         signer
       )
       const userAddress = await signer.getAddress()
-      const balanceBigNumber: BigNumber = await contract.balanceOf(userAddress)
-      console.log(balanceBigNumber)
-      this.myBEEBalance = balanceBigNumber
-        .div(ethers.constants.WeiPerEther)
-        .toNumber()
+      const balance: bigint = await contract.balanceOf(userAddress)
+      this.myBEEBalance = Number(balance / (10n ** 18n))
       if (this.myBEEBalance >= 1000 && !this.challengeSolved) {
         this.mintButtonDisabled = false
       }
@@ -135,8 +123,8 @@ export class FaucetComponent implements OnInit {
 
   async fetchBeeBalance () {
     try {
-      const provider = new ethers.providers.Web3Provider(window.ethereum)
-      const signer = provider.getSigner()
+      const provider = createWalletProvider()
+      const signer = await provider.getSigner()
 
       const contract = new ethers.Contract(
         BeeFaucetAddress,
@@ -151,27 +139,27 @@ export class FaucetComponent implements OnInit {
     }
   }
 
+  ngOnDestroy (): void {
+    this.injectedWallet?.removeListener?.('chainChanged', this.chainChanged)
+  }
+
   async handleChainChanged () {
     await this.handleAuth()
   }
 
   async handleAuth () {
     try {
-      const { isConnected } = getAccount()
-
-      if (isConnected) {
-        await disconnect()
-      }
-      if (!window.ethereum) {
+      const ethereum = this.injectedWallet
+      if (!ethereum) {
         this.snackBarHelperService.open('PLEASE_INSTALL_WEB3_WALLET', 'errorBar')
         return
       }
 
-      const provider = await connect({ connector: new InjectedConnector() })
-      this.metamaskAddress = provider.account
+      const wallet = await connectWallet(ethereum)
+      this.metamaskAddress = wallet.account
       this.userData = {
-        address: provider.account,
-        chain: provider.chain.id,
+        address: wallet.account,
+        chain: wallet.chainId,
         network: 'evm'
       }
       await ethereum.request({
@@ -191,9 +179,9 @@ export class FaucetComponent implements OnInit {
         ]
       })
       const targetChainId = '11155111'
-      const currentChainId = String(provider.chain?.id)
+      const currentChainId = wallet.chainId.toString()
 
-      if (provider && currentChainId !== targetChainId) {
+      if (currentChainId !== targetChainId) {
         this.session = false
         this.snackBarHelperService.open('PLEASE_CONNECT_TO_SEPOLIA_NETWORK', 'errorBar')
       } else {
@@ -215,16 +203,12 @@ export class FaucetComponent implements OnInit {
       return
     }
     try {
-      const provider = new ethers.providers.Web3Provider(window.ethereum)
-      const signer = provider.getSigner()
+      const provider = createWalletProvider()
+      const signer = await provider.getSigner()
       const userAddress = await signer.getAddress()
 
-      const balanceBigNumber = await provider.getBalance(userAddress)
-
-      const balanceEth = ethers.utils.formatEther(balanceBigNumber)
-
-      console.log('ETH balance:', balanceEth, typeof balanceEth)
-      if (balanceEth < '0.001') {
+      const balance = await provider.getBalance(userAddress)
+      if (balance < ethers.parseEther('0.001')) {
         this.errorMessage = 'Deposit some test ETH from sepoliafaucet.com or any other ETH faucet to initiate transaction.'
         return
       }
@@ -254,9 +238,9 @@ export class FaucetComponent implements OnInit {
       this.nftMintText = translatedString
     })
     try {
-      const provider = new ethers.providers.Web3Provider(window.ethereum)
-      const signer = provider.getSigner()
-      const amountToApprove = ethers.utils.parseUnits('1000', '18')
+      const provider = createWalletProvider()
+      const signer = await provider.getSigner()
+      const amountToApprove = ethers.parseUnits('1000', 18)
       const BeeTokenContract = new ethers.Contract(
         BeeTokenAddress,
         BeeTokenABI,
@@ -310,8 +294,8 @@ export class FaucetComponent implements OnInit {
     }
   }
 
-  async signOut () {
-    await disconnect()
+  signOut () {
+    this.metamaskAddress = ''
     this.session = false
   }
 }

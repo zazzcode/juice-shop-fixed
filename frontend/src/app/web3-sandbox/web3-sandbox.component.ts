@@ -1,14 +1,8 @@
 import { Component, ChangeDetectorRef, inject, OnInit, OnDestroy, AfterViewInit, ViewChild, ElementRef, ChangeDetectionStrategy } from '@angular/core'
 import { KeysService } from '../Services/keys.service'
 import { SnackBarHelperService } from '../Services/snack-bar-helper.service'
-import { getDefaultProvider, ethers } from 'ethers'
-import {
-  createClient,
-  connect,
-  disconnect,
-  getAccount,
-  InjectedConnector
-} from '@wagmi/core'
+import { ethers } from 'ethers'
+import { getInjectedWallet, createWalletProvider, connectWallet } from '../shared/injected-wallet'
 import {
   solidityCompiler
 } from 'solidity-browser-compiler'
@@ -23,12 +17,6 @@ import { EditorState } from '@codemirror/state'
 import { getLanguageExtension } from '../shared/codemirror-extensions'
 import { juiceShopTheme } from '../shared/codemirror-theme'
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const client = createClient({
-  autoConnect: true,
-  provider: getDefaultProvider()
-})
-const { ethereum } = window
 const compilerReleases = {
   '0.8.21': 'soljson-v0.8.21+commit.d9974bed.js',
   '0.8.9': 'soljson-v0.8.9+commit.e5eed63a.js',
@@ -55,9 +43,12 @@ export class Web3SandboxComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly changeDetectorRef = inject(ChangeDetectorRef)
 
 
+  private readonly injectedWallet = getInjectedWallet()
+  private readonly chainChanged = () => { void this.handleChainChanged() }
+
   ngOnInit (): void {
     this.handleAuth()
-    window.ethereum.on('chainChanged', this.handleChainChanged.bind(this))
+    this.injectedWallet?.on?.('chainChanged', this.chainChanged)
   }
 
   userData: object
@@ -104,6 +95,7 @@ contract HelloWorld {
   }
 
   ngOnDestroy (): void {
+    this.injectedWallet?.removeListener?.('chainChanged', this.chainChanged)
     this.editorView?.destroy()
   }
 
@@ -154,8 +146,8 @@ contract HelloWorld {
         return
       }
 
-      const provider = new ethers.providers.Web3Provider(window.ethereum)
-      const signer = provider.getSigner()
+      const provider = createWalletProvider()
+      const signer = await provider.getSigner()
 
       const contractBytecode = selectedContract.evm.bytecode.object
       const contractAbi = selectedContract.abi
@@ -165,16 +157,16 @@ contract HelloWorld {
         contractBytecode,
         signer
       )
-      const transactionOptions: ethers.PayableOverrides = {}
+      const transactionOptions: { value?: bigint } = {}
       if (this.commonGweiValue > 0) {
-        transactionOptions.value = ethers.utils.parseUnits(
+        transactionOptions.value = ethers.parseUnits(
           this.commonGweiValue.toString(),
           'gwei'
         )
       }
       const contract = await factory.deploy(transactionOptions)
-      await contract.deployed()
-      this.deployedContractAddress = contract.address
+      await contract.waitForDeployment()
+      this.deployedContractAddress = await contract.getAddress()
 
       this.contractFunctions = contractAbi
         .filter((item) => item.type === 'function')
@@ -218,8 +210,8 @@ contract HelloWorld {
       const selectedContract =
         this.compiledContracts[this.selectedContractName]
 
-      const provider = new ethers.providers.Web3Provider(window.ethereum)
-      const signer = provider.getSigner()
+      const provider = createWalletProvider()
+      const signer = await provider.getSigner()
       const contract = new ethers.Contract(
         this.deployedContractAddress,
         selectedContract.abi,
@@ -233,23 +225,20 @@ contract HelloWorld {
             return this.parseInputValue(value.trim(), inputType)
           })
           : []
-      const transactionOptions: ethers.PayableOverrides = {}
+      const transactionOptions: { value?: bigint } = {}
       if (this.commonGweiValue > 0) {
-        transactionOptions.value = ethers.utils.parseUnits(
+        transactionOptions.value = ethers.parseUnits(
           this.commonGweiValue.toString(),
           'gwei'
         )
       }
-      const transaction = await contract.functions[func.name](
-        ...inputs,
-        transactionOptions
-      )
-      console.log(transaction)
+      const method = contract.getFunction(func.name)
+      const readOnly = func.stateMutability === 'view' || func.stateMutability === 'pure'
+      const transaction = readOnly
+        ? await method.staticCallResult(...inputs, transactionOptions)
+        : await method(...inputs, transactionOptions)
 
-      if (
-        func.outputs.length > 0 &&
-        (func.stateMutability === 'view' || func.stateMutability === 'pure')
-      ) {
+      if (func.outputs.length > 0 && readOnly) {
         console.log('hello')
         const outputValue = transaction[0].toString()
         const updatedFunc = this.contractFunctions.find(
@@ -286,21 +275,17 @@ contract HelloWorld {
 
   async handleAuth () {
     try {
-      const { isConnected } = getAccount()
-
-      if (isConnected) {
-        await disconnect()
-      }
-      if (!window.ethereum) {
+      const ethereum = this.injectedWallet
+      if (!ethereum) {
         this.snackBarHelperService.open('PLEASE_INSTALL_WEB3_WALLET', 'errorBar')
         return
       }
 
-      const provider = await connect({ connector: new InjectedConnector() })
-      this.metamaskAddress = provider.account
+      const wallet = await connectWallet(ethereum)
+      this.metamaskAddress = wallet.account
       this.userData = {
-        address: provider.account,
-        chain: provider.chain.id,
+        address: wallet.account,
+        chain: wallet.chainId,
         network: 'evm'
       }
       await ethereum.request({
@@ -320,9 +305,9 @@ contract HelloWorld {
         ]
       })
       const targetChainId = '11155111'
-      const currentChainId = String(provider.chain?.id)
+      const currentChainId = wallet.chainId.toString()
 
-      if (provider && currentChainId !== targetChainId) {
+      if (currentChainId !== targetChainId) {
         this.session = false
         this.snackBarHelperService.open('PLEASE_CONNECT_TO_SEPOLIA_NETWORK', 'errorBar')
       } else {

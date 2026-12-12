@@ -49,11 +49,8 @@
               "bech32",
               "hash.js",
               "eventemitter3",
-              "ethers/lib/ethers",
-              "ethers/lib/utils",
               "js-sha3",
-              "qrcode",
-              "@wagmi/core"
+              "qrcode"
             ],
             "scripts": [
               "node_modules/cookieconsent/build/cookieconsent.min.js"
