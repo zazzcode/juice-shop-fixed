@@ -15,7 +15,7 @@ import { challenges, products, setRetrieveBlueprintChallengeFile } from '../../d
 import type { Product, Challenge } from '@juice-shop/data/types'
 import type { Product as ProductConfig } from '../../lib/config.schema'
 import * as security from '../../lib/insecurity'
-import { loadSessionKeys } from '../../lib/sessionKeys'
+import { loadSessionKeys, validateSessionKey } from '../../lib/sessionKeys'
 import { type UserModel } from '@juice-shop/models/user'
 import * as verify from '../../routes/verify'
 
@@ -334,11 +334,18 @@ void describe('verify', () => {
       }
     })
 
-    void it('rejects configured keys below the minimum RSA size', () => {
+    void it('rejects RSA metadata below the minimum session key size', () => {
+      assert.throws(
+        () => { validateSessionKey({ asymmetricKeyType: 'rsa', asymmetricKeyDetails: { modulusLength: 1024 } }) },
+        /RSA private key of at least 2048 bits/
+      )
+    })
+
+    void it('applies the RSA policy to a decoded operator key', () => {
       const directory = mkdtempSync(join(tmpdir(), 'juice-session-test-'))
       try {
-        const filename = join(directory, 'undersized.pem')
-        const pair = generateKeyPairSync('rsa', { modulusLength: 1024 })
+        const filename = join(directory, 'non-rsa.pem')
+        const pair = generateKeyPairSync('ed25519')
         writeFileSync(filename, pair.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 })
         assert.throws(() => loadSessionKeys(filename, 'production'), /RSA private key of at least 2048 bits/)
       } finally {

@@ -8,14 +8,29 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
-import * as security from '../../lib/insecurity'
+import { loginAsNewUser } from './helpers/auth'
+import { AddressModel } from '../../models/address'
 
 let app: Express
-const authHeader = { Authorization: 'Bearer ' + security.authorize(), 'content-type': 'application/json' }
+let authHeader: Record<string, string>
+let addressId: number
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  const session = await loginAsNewUser(app)
+  authHeader = session.authHeader
+  const address = await AddressModel.create({
+    UserId: session.user.id,
+    fullName: 'API Test User',
+    mobileNum: 5550100,
+    zipCode: '12345',
+    streetAddress: '1 Test Street',
+    city: 'Test City',
+    state: null,
+    country: 'US'
+  })
+  addressId = address.id
 }, { timeout: 60000 })
 
 void describe('/api/Recycles', () => {
@@ -25,7 +40,7 @@ void describe('/api/Recycles', () => {
       .set(authHeader)
       .send({
         quantity: 200,
-        AddressId: '1',
+        AddressId: addressId,
         isPickup: true,
         date: '2017-05-31'
       })
