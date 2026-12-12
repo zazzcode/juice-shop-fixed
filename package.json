@@ -136,7 +136,7 @@
     "sequelize": "^6.37.3",
     "serve-index": "^1.9.1",
     "socket.io": "^4.8.4",
-    "sqlite3": "^6.0.1",
+    "sqlite3": "npm:@homeofthings/sqlite3@7.0.7",
     "svg-captcha": "^1.4.0",
     "swagger-ui-express": "^5.0.1",
     "unzipper": "^0.12.3",
@@ -190,7 +190,7 @@
     "typescript-eslint": "^8.57.1"
   },
   "engines": {
-    "node": "22.12.0 - 26"
+    "node": "^22.22.3 || ^24.15.0 || ^26.0.0"
   },
   "os": [
     "win32",
@@ -207,27 +207,13 @@
   ],
   "heroku-run-build-script": true,
   "allowScripts": {
-    "sqlite3@6.0.1": true,
     "esbuild@0.28.1": true,
     "@scarf/scarf": false,
     "cypress@16.2.0": true
   },
   "overrides": {
-    "body-parser@^1": "1.20.9",
-    "brace-expansion@^1": "1.1.22",
-    "brace-expansion@^2": "2.1.8",
-    "brace-expansion@^5": "5.1.4",
-    "cross-spawn@^7": "7.1.2",
-    "engine.io": "6.6.13",
-    "engine.io-client": "6.6.9",
-    "fast-uri": "3.1.9",
-    "ip-address": "10.7.7",
-    "js-yaml@^4": "4.3.3",
     "minimatch@>=9 <11": "11.0.12",
     "moment@>=2.29.2 <3": "2.31.0",
-    "proxy-addr": "2.0.8",
-    "qs": "6.17.2",
-    "socket.io-adapter": "2.5.9",
     "ws@^7": "7.5.15",
     "ws@^8": "8.23.2",
     "glob@^13": "15.0.3",
