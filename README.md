@@ -130,6 +130,10 @@ Rotating the signing key invalidates existing Deluxe proofs. Keep recovery of ea
 
 The unsigned JWT, algorithm-confusion JWT, and legacy leaked-signing-key training exercises are retired on this fork.
 
+#### Review and order lookups on the fixed fork
+
+Product reviews and order tracking match typed identifiers. Each review edit targets a single review ID. The NoSQL review command, order lookup, and multi-review selector exercises are retired on this fork.
+
 ### Vagrant
 
 1. Install [Vagrant](https://www.vagrantup.com/downloads.html) and

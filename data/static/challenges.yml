@@ -763,47 +763,30 @@
   tags:
     - Danger Zone
     - NoSQL/MongoDB
-  description: 'Let the server sleep for some time. (It has done more than enough hard work for you)'
+  description: 'Retired on this fork. Product reviews require a numeric product ID.'
+  retired: true
   difficulty: 4
-  hints:
-    - 'This challenge is essentially a stripped-down Denial of Service (DoS) attack.'
-    - 'As stated in the Architecture overview, OWASP Juice Shop uses a MongoDB derivate as its NoSQL database.'
-    - 'The categorization into the NoSQL Injection category totally gives away the expected attack vector for this challenge. Trying any others will not solve the challenge, even if they might yield the same result.'
-    - 'In particular, flooding the application with requests will not solve this challenge. That would probably just kill your server instance.'
   mitigationUrl: 'https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html'
   key: noSqlCommandChallenge
-  disabledEnv:
-    - Docker
-    - Heroku
 -
   name: 'NoSQL Exfiltration'
   category: 'Injection'
   tags:
     - Danger Zone
     - NoSQL/MongoDB
-  description: 'All your orders are belong to us! Even the ones which don''t.'
+  description: 'Retired on this fork. Order tracking matches one order identifier exactly.'
+  retired: true
   difficulty: 5
-  hints:
-    - 'Take a close look on how the $where query operator works in MongoDB.'
-    - 'This challenge requires a classic Injection attack.'
-    - 'Find an API endpoint with the intent of delivering a single order to the user and work with that.'
-    - 'Reading up on how MongoDB queries work is really helpful here.'
   mitigationUrl: 'https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html'
   key: noSqlOrdersChallenge
-  disabledEnv:
-    - Docker
-    - Heroku
 -
   name: 'NoSQL Manipulation'
   category: 'Injection'
   tags:
     - NoSQL/MongoDB
-  description: 'Update multiple product reviews at the same time.'
+  description: 'Retired on this fork. Each review edit targets a single review ID.'
+  retired: true
   difficulty: 4
-  hints:
-    - 'Take a close look on how the equivalent of UPDATE-statements in MongoDB work.'
-    - 'This challenge requires another classic Injection attack.'
-    - 'It is also worth looking into how Query Operators work in MongoDB.'
   mitigationUrl: 'https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html'
   key: noSqlReviewsChallenge
 -

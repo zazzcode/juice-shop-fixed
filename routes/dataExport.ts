@@ -6,7 +6,6 @@
 import { type Request, type Response, type NextFunction } from 'express'
 
 import * as challengeUtils from '../lib/challengeUtils'
-import { type ProductModel } from '../models/product'
 import { MemoryModel } from '../models/memory'
 import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
@@ -50,7 +49,7 @@ export function dataExport () {
           orders: Array<{
             orderId: string
             totalPrice: number
-            products: ProductModel[]
+            products: unknown[]
             bonus: number
             eta: string
           }>
@@ -59,7 +58,7 @@ export function dataExport () {
             author: string
             productId: number
             likesCount: number
-            likedBy: string
+            likedBy: string[]
           }>
           memories: Array<{
             imageUrl: string
@@ -73,26 +72,14 @@ export function dataExport () {
             imageUrl: req.protocol + '://' + req.get('host') + '/' + memory.imagePath,
             caption: memory.caption
           })),
-          orders: orders.map((order: {
-            orderId: string
-            totalPrice: number
-            products: ProductModel[]
-            bonus: number
-            eta: string
-          }) => ({
+          orders: orders.map((order) => ({
             orderId: order.orderId,
             totalPrice: order.totalPrice,
             products: [...order.products],
             bonus: order.bonus,
             eta: order.eta
           })),
-          reviews: reviews.map((review: {
-            message: string
-            author: string
-            product: number
-            likesCount: number
-            likedBy: string
-          }) => ({
+          reviews: reviews.map((review) => ({
             message: review.message,
             author: review.author,
             productId: review.product,
