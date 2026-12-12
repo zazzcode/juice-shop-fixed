@@ -9,8 +9,6 @@ import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
-import { challenges } from '../../data/datacache'
-import * as utils from '../../lib/utils'
 
 let app: Express
 
@@ -89,30 +87,18 @@ void describe('/dataerasure', () => {
     assert.equal(res.status, 200)
   })
 
-  if (utils.isChallengeEnabled(challenges.lfrChallenge)) {
-    void it('POST erasure request with non-existing file path as layout parameter throws error', async () => {
+  const layouts = ['custom-layout', 'alternate-layout.hbs']
+  for (const layout of layouts) {
+    void it(`POST erasure request uses the built-in page for ${layout}`, async () => {
       const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
-
       const res = await request(app)
         .post('/dataerasure/')
         .set({ Cookie: 'token=' + token })
-        .send({ layout: '../this/file/does/not/exist' })
-
-      assert.equal(res.status, 500)
-      assert.ok(res.text.includes('no such file or directory'))
-    })
-
-    void it('POST erasure request with existing file path as layout parameter returns content truncated', async () => {
-      const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
-
-      const res = await request(app)
-        .post('/dataerasure/')
-        .set({ Cookie: 'token=' + token })
-        .send({ layout: '../package.json' })
+        .send({ layout })
 
       assert.equal(res.status, 200)
-      assert.ok(res.text.includes('juice-shop'))
-      assert.ok(res.text.includes('......'))
+      assert.match(res.text, /Your erasure request will be processed shortly/)
+      assert.ok(!res.text.includes(layout))
     })
   }
 })

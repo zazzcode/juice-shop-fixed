@@ -188,6 +188,8 @@ type SafetyModeSetting = 'enabled' | 'disabled' | 'auto'
 
 type isEnvironmentFunction = () => boolean
 
+export const retiredChallengeEnvironment = 'this fork'
+
 export function getChallengeEnablementStatus (challenge: Challenge,
   safetyModeSetting: SafetyModeSetting = config.get<SafetyModeSetting>('challenges.safetyMode'),
   isEnvironmentFunctions: {
@@ -197,6 +199,10 @@ export function getChallengeEnablementStatus (challenge: Challenge,
   } = { isDocker, isHeroku, isWindows }): ChallengeEnablementStatus {
   if (!challenge?.disabledEnv) {
     return { enabled: true, disabledBecause: null }
+  }
+
+  if (challenge.disabledEnv === retiredChallengeEnvironment) {
+    return { enabled: false, disabledBecause: retiredChallengeEnvironment }
   }
 
   if (safetyModeSetting === 'disabled') {
