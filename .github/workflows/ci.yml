@@ -217,18 +217,19 @@ jobs:
         with:
           timeout_minutes: 30
           max_attempts: 3
-          command: >
-            NODE_ENV=7ms npm run test:server &&
-            NODE_ENV=addo npm run test:server &&
-            NODE_ENV=bodgeit npm run test:server &&
-            NODE_ENV=ctf npm run test:server &&
-            NODE_ENV=fbctf npm run test:server &&
-            NODE_ENV=juicebox npm run test:server &&
-            NODE_ENV=mozilla npm run test:server &&
-            NODE_ENV=oss npm run test:server &&
-            NODE_ENV=quiet npm run test:server &&
-            NODE_ENV=tutorial npm run test:server &&
-            NODE_ENV=unsafe npm run test:server
+          command: |
+            set -e
+            for profile in 7ms addo bodgeit ctf fbctf juicebox mozilla oss quiet tutorial unsafe; do
+              echo "Testing configuration $profile"
+              export NODE_CONFIG_ENV="test,$profile"
+              node --import ./test/server/helpers/test-env.mjs -e '
+                const files = require("config").util.getConfigSources().map(source => source.name)
+                for (const name of process.argv.slice(1)) {
+                  if (!files.some(file => file.endsWith("/" + name + ".yml"))) throw Error("Missing config " + name)
+                }
+              ' test "$profile"
+              npm run test:server
+            done
   e2e-test:
     runs-on: ubuntu-latest
     steps:
