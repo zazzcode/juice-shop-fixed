@@ -3,8 +3,7 @@ export function updateProductReviews () {
     const user = security.authenticatedUsers.from(req)
     db.reviewsCollection.update(
       { _id: req.body.id },
-      { $set: { message: req.body.message, author: user.data.email } },
-      { multi: true }
+      { $set: { message: req.body.message, author: user.data.email } }
     ).then(
       (result: { modified: number, original: Array<{ author: any }> }) => {
         res.json(result)

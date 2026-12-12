@@ -19,9 +19,14 @@ export function createProductReviews () {
       () => user?.data?.email !== req.body.author
     )
 
+    const product = Number(req.params.id)
+    if (!Number.isSafeInteger(product) || product < 1) {
+      return res.status(400).json({ error: 'Wrong Params' })
+    }
+
     try {
       await reviewsCollection.insert({
-        product: req.params.id,
+        product,
         message: req.body.message,
         author: req.body.author,
         likesCount: 0,

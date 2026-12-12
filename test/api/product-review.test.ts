@@ -7,10 +7,8 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
-import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
-import { type Product } from '../../data/types'
 import { challenges } from '../../data/datacache'
 import * as db from '../../data/mongodb'
 import * as security from '../../lib/insecurity'
@@ -36,18 +34,16 @@ void describe('/rest/products/:id/reviews', () => {
     assert.equal(typeof review.author, 'string')
   })
 
-  void it('GET product reviews attack by injecting a mongoDB sleep command', async () => {
-    const res = await request(app)
-      .get('/rest/products/sleep(1)/reviews')
+  void it('GET returns an empty result for an unknown numeric product', async () => {
+    const res = await request(app).get('/rest/products/999999/reviews')
     assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
+    assert.deepEqual(res.body.data, [])
   })
 
-  // FIXME Turn on when #1960 is resolved
-  void it.skip('GET product reviews by alphanumeric non-mongoDB-command product id', async () => {
-    const res = await request(app)
-      .get('/rest/products/kaboom/reviews')
+  void it('GET rejects an alphanumeric product id', async () => {
+    const res = await request(app).get('/rest/products/unknown-product/reviews')
     assert.equal(res.status, 400)
+    assert.deepEqual(res.body, { error: 'Wrong Params' })
   })
 
   void it('PUT single product review can be created', async () => {
@@ -192,21 +188,13 @@ void describe('/rest/products/reviews', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('PATCH multiple product review via injection', async () => {
-    const totalReviews = config.get<Product[]>('products').reduce((sum: number, { reviews = [] }: any) => sum + reviews.length, 1)
-
+  void it('PATCH rejects a review id with the wrong data type', async () => {
     const res = await request(app)
       .patch('/rest/products/reviews')
       .set(authHeader)
-      .send({
-        id: { $ne: -1 },
-        message: 'trololololololololololololololololololololololololololol'
-      })
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.modified, 'number')
-    assert.ok(Array.isArray(res.body.original))
-    assert.ok(Array.isArray(res.body.updated))
-    assert.equal(res.body.modified, totalReviews)
+      .send({ id: { label: 'review' }, message: 'Updated review' })
+
+    assert.equal(res.status, 400)
+    assert.deepEqual(res.body, { error: 'Wrong Params' })
   })
 })
