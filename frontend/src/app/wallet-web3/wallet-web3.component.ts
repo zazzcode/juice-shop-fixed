@@ -1,15 +1,9 @@
-import { Component, ChangeDetectorRef, inject, OnInit, ChangeDetectionStrategy } from '@angular/core'
+import { Component, ChangeDetectorRef, inject, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core'
 import { KeysService } from '../Services/keys.service'
 import { SnackBarHelperService } from '../Services/snack-bar-helper.service'
 import { web3WalletABI } from '../../assets/public/ContractABIs'
-import { getDefaultProvider, ethers } from 'ethers'
-import {
-  createClient,
-  connect,
-  disconnect,
-  getAccount,
-  InjectedConnector
-} from '@wagmi/core'
+import { ethers } from 'ethers'
+import { getInjectedWallet, createWalletProvider, connectWallet } from '../shared/injected-wallet'
 import { MatIconModule } from '@angular/material/icon'
 import { FormsModule } from '@angular/forms'
 import { MatInputModule } from '@angular/material/input'
@@ -18,13 +12,7 @@ import { TranslateModule } from '@ngx-translate/core'
 
 import { MatButtonModule } from '@angular/material/button'
 import { MatCardModule } from '@angular/material/card'
-const { ethereum } = window
 const BankAddress = '0x413744D59d31AFDC2889aeE602636177805Bd7b0'
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const client = createClient({
-  autoConnect: true,
-  provider: getDefaultProvider()
-})
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -33,7 +21,7 @@ const client = createClient({
   styleUrls: ['./wallet-web3.component.scss'],
   imports: [MatCardModule, MatButtonModule, TranslateModule, MatFormFieldModule, MatLabel, MatInputModule, FormsModule, MatIconModule]
 })
-export class WalletWeb3Component implements OnInit {
+export class WalletWeb3Component implements OnInit, OnDestroy {
   private readonly keysService = inject(KeysService)
   private readonly snackBarHelperService = inject(SnackBarHelperService)
   private readonly changeDetectorRef = inject(ChangeDetectorRef)
@@ -49,9 +37,16 @@ export class WalletWeb3Component implements OnInit {
   challengeSolved = false
   errorMessage = ''
   metamaskAddress = ''
+  private readonly injectedWallet = getInjectedWallet()
+  private readonly chainChanged = () => { void this.handleChainChanged() }
+
   ngOnInit (): void {
     this.handleAuth()
-    window.ethereum.on('chainChanged', this.handleChainChanged.bind(this))
+    this.injectedWallet?.on?.('chainChanged', this.chainChanged)
+  }
+
+  ngOnDestroy (): void {
+    this.injectedWallet?.removeListener?.('chainChanged', this.chainChanged)
   }
 
   async handleChainChanged () {
@@ -60,13 +55,13 @@ export class WalletWeb3Component implements OnInit {
 
   async depositETH () {
     try {
-      const provider = new ethers.providers.Web3Provider(window.ethereum)
-      const signer = provider.getSigner()
+      const provider = createWalletProvider()
+      const signer = await provider.getSigner()
 
       const contract = new ethers.Contract(BankAddress, web3WalletABI, signer)
       const depositAmount = this.inputAmount.toString()
       const transaction = await contract.ethdeposit(this.metamaskAddress, {
-        value: ethers.utils.parseEther(depositAmount)
+        value: ethers.parseEther(depositAmount)
       })
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const txConfirmation = await transaction.wait()
@@ -78,13 +73,13 @@ export class WalletWeb3Component implements OnInit {
 
   async withdrawETH () {
     try {
-      const provider = new ethers.providers.Web3Provider(window.ethereum)
-      const signer = provider.getSigner()
+      const provider = createWalletProvider()
+      const signer = await provider.getSigner()
 
       const contract = new ethers.Contract(BankAddress, web3WalletABI, signer)
       const withdrawalAmount = this.inputAmount.toString()
       const transaction = await contract.withdraw(
-        ethers.utils.parseEther(withdrawalAmount)
+        ethers.parseEther(withdrawalAmount)
       )
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const txConfirmation = await transaction.wait()
@@ -96,11 +91,11 @@ export class WalletWeb3Component implements OnInit {
 
   async getUserEthBalance () {
     try {
-      const provider = new ethers.providers.Web3Provider(window.ethereum)
-      const signer = provider.getSigner()
+      const provider = createWalletProvider()
+      const signer = await provider.getSigner()
       const contract = new ethers.Contract(BankAddress, web3WalletABI, signer)
       const userBalance = await contract.balanceOf(this.metamaskAddress)
-      const formattedBalance = ethers.utils.formatEther(userBalance)
+      const formattedBalance = ethers.formatEther(userBalance)
       this.walletBalance = formattedBalance
     } catch (error) {
       this.errorMessage = error.message
@@ -109,18 +104,14 @@ export class WalletWeb3Component implements OnInit {
 
   async handleAuth () {
     try {
-      const { isConnected } = getAccount()
-
-      if (isConnected) {
-        await disconnect()
-      }
-      if (!window.ethereum) {
+      const ethereum = this.injectedWallet
+      if (!ethereum) {
         this.snackBarHelperService.open('PLEASE_INSTALL_WEB3_WALLET', 'errorBar')
         return
       }
 
-      const provider = await connect({ connector: new InjectedConnector() })
-      this.metamaskAddress = provider.account
+      const wallet = await connectWallet(ethereum)
+      this.metamaskAddress = wallet.account
       this.keysService.walletAddressSend(this.metamaskAddress).subscribe(
         {
           next: (response) => {
@@ -135,8 +126,8 @@ export class WalletWeb3Component implements OnInit {
         }
       )
       this.userData = {
-        address: provider.account,
-        chain: provider.chain.id,
+        address: wallet.account,
+        chain: wallet.chainId,
         network: 'evm'
       }
       await ethereum.request({
@@ -156,9 +147,9 @@ export class WalletWeb3Component implements OnInit {
         ]
       })
       const targetChainId = '11155111'
-      const currentChainId = String(provider.chain?.id)
+      const currentChainId = wallet.chainId.toString()
 
-      if (provider && currentChainId !== targetChainId) {
+      if (currentChainId !== targetChainId) {
         this.session = false
         this.snackBarHelperService.open('PLEASE_CONNECT_TO_SEPOLIA_NETWORK', 'errorBar')
       } else {
